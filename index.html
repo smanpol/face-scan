@@ -13,6 +13,45 @@
     button { padding: 12px 24px; font-size: 16px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 15px; }
     button:disabled { background: #ccc; cursor: not-allowed; }
     #status { margin-top: 15px; font-weight: bold; color: #333; }
+
+    #popupOverlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+    }
+    #popupBox {
+      background: #fff;
+      padding: 20px 24px;
+      border-radius: 10px;
+      max-width: 340px;
+      width: 90%;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      text-align: center;
+    }
+    #popupTitle {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: #1e7e34;
+    }
+    #popupMessage {
+      margin: 0 0 16px;
+      color: #333;
+      font-size: 14px;
+    }
+    #popupClose {
+      padding: 8px 20px;
+      font-size: 14px;
+      background: #28a745;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 0;
+    }
   </style>
 </head>
 <body>
@@ -25,6 +64,14 @@
   <br>
   <button id="btnAbsen" disabled onclick="prosesAbsen()">Kirim Absensi</button>
 
+  <div id="popupOverlay">
+    <div id="popupBox">
+      <h3 id="popupTitle">Berhasil</h3>
+      <p id="popupMessage"></p>
+      <button id="popupClose" onclick="tutupPopup()">OK</button>
+    </div>
+  </div>
+
   <script>
     const video = document.getElementById('video');
     const statusText = document.getElementById('status');
@@ -34,6 +81,18 @@
 
     const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxmrOBo2clT-5IFhTMoU0CspupCVenPutDRDQIVv4zbBNnlVq9hJ6I81Co_sCAqyIKDVg/exec';
     const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+
+    function tampilPopup(judul, isiPesan) {
+      const titleEl = document.getElementById('popupTitle');
+      titleEl.innerText = judul;
+      titleEl.style.color = judul === "Berhasil" ? "#1e7e34" : "#c82333";
+      document.getElementById('popupMessage').innerText = isiPesan;
+      document.getElementById('popupOverlay').style.display = 'flex';
+    }
+
+    function tutupPopup() {
+      document.getElementById('popupOverlay').style.display = 'none';
+    }
 
     window.addEventListener('load', async () => {
       try {
@@ -134,23 +193,16 @@
       btnAbsen.disabled = true;
       statusText.innerText = "Menyimpan data absensi...";
 
-      const captureCanvas = document.createElement('canvas');
-      captureCanvas.width = video.videoWidth;
-      captureCanvas.height = video.videoHeight;
-      captureCanvas.getContext('2d').drawImage(video, 0, 0);
-      const imageData = captureCanvas.toDataURL('image/jpeg', 0.8);
-
       navigator.geolocation.getCurrentPosition(
-        (pos) => kirimKeBackend(imageData, `${pos.coords.latitude}, ${pos.coords.longitude}`),
-        () => kirimKeBackend(imageData, "Lokasi tidak diizinkan")
+        (pos) => kirimKeBackend(`${pos.coords.latitude}, ${pos.coords.longitude}`),
+        () => kirimKeBackend("Lokasi tidak diizinkan")
       );
     }
 
-    function kirimKeBackend(imageData, lokasi) {
+    function kirimKeBackend(lokasi) {
       const payload = {
         nama: detectedName,
         status: "Hadir",
-        image: imageData,
         lokasi: lokasi
       };
 
@@ -162,12 +214,13 @@
       })
       .then(() => {
         const pesan = `Data absensi a.n ${detectedName} berhasil dikirim.`;
-        alert(pesan);
+        tampilPopup("Berhasil", pesan);
         statusText.innerText = pesan;
         btnAbsen.disabled = false;
       })
       .catch(err => {
-        alert("Terjadi kesalahan pengiriman: " + err);
+        const pesanError = "Terjadi kesalahan pengiriman: " + err;
+        tampilPopup("Gagal", pesanError);
         btnAbsen.disabled = false;
       });
     }
