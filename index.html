@@ -16,14 +16,14 @@
   </style>
 </head>
 <body>
-  <h2>Absensi Pengenalan Wajah</h2>
+  <h2>Face Scan</h2>
   <div id="status">memuat data...</div>
 
   <div class="video-container">
     <video id="video" width="480" height="360" autoplay muted playsinline></video>
   </div>
   <br>
-  <button id="btnAbsen" disabled onclick="prosesAbsen()">Catat Kehadiran</button>
+  <button id="btnAbsen" disabled onclick="prosesAbsen()">Kirim Absensi</button>
 
   <script>
     const video = document.getElementById('video');
@@ -44,7 +44,7 @@
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
         ]);
 
-        statusText.innerText = "Mengambil foto master dari Google Drive...";
+        statusText.innerText = "mengambil data...";
         const response = await fetch(`${GAS_WEB_APP_URL}?action=getMasterFaces`);
         const text = await response.text();
         if (!text.trim().startsWith('[') && !text.trim().startsWith('{')) {
@@ -56,7 +56,7 @@
           throw new Error("Folder Master_Wajah kosong atau tidak berisi file gambar.");
         }
 
-        statusText.innerText = `Memproses ${masterList.length} foto master...`;
+        statusText.innerText = `memproses data...`;
         faceMatcher = await loadLabeledImages(masterList);
         startVideo();
       } catch (err) {
