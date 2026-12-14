@@ -17,7 +17,7 @@
 </head>
 <body>
   <h2>Absensi Pengenalan Wajah</h2>
-  <div id="status">Memuat model AI wajah... Mohon tunggu.</div>
+  <div id="status">memuat data...</div>
 
   <div class="video-container">
     <video id="video" width="480" height="360" autoplay muted playsinline></video>
@@ -37,7 +37,7 @@
 
     window.addEventListener('load', async () => {
       try {
-        statusText.innerText = "Memuat model AI wajah...";
+        statusText.innerText = "memuat data...";
         await Promise.all([
           faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
@@ -161,7 +161,7 @@
         body: JSON.stringify(payload)
       })
       .then(() => {
-        const pesan = `Data absensi ${detectedName} dikirim. Cek Google Sheets/Drive.`;
+        const pesan = `Data absensi a.n ${detectedName} berhasil dikirim.`;
         alert(pesan);
         statusText.innerText = pesan;
         btnAbsen.disabled = false;
