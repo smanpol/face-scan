@@ -1,8 +1,176 @@
-<iframe
-  src="https://script.google.com/macros/s/AKfycbxmrOBo2clT-5IFhTMoU0CspupCVenPutDRDQIVv4zbBNnlVq9hJ6I81Co_sCAqyIKDVg/exec"
-  width="100%"
-  height="650"
-  style="border: 0; border-radius: 10px;"
-  allow="camera; microphone; geolocation"
-  allowfullscreen
-></iframe>
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Absensi Pengenalan Wajah</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background: #f4f4f9; padding: 20px; }
+    .video-container { position: relative; display: inline-block; margin-top: 10px; }
+    video { border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.2); max-width: 100%; }
+    canvas { position: absolute; top: 0; left: 0; }
+    button { padding: 12px 24px; font-size: 16px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 15px; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    #status { margin-top: 15px; font-weight: bold; color: #333; }
+  </style>
+</head>
+<body>
+  <h2>Absensi Pengenalan Wajah</h2>
+  <div id="status">Memuat model AI wajah... Mohon tunggu.</div>
+
+  <div class="video-container">
+    <video id="video" width="480" height="360" autoplay muted playsinline></video>
+  </div>
+  <br>
+  <button id="btnAbsen" disabled onclick="prosesAbsen()">Catat Kehadiran</button>
+
+  <script>
+    const video = document.getElementById('video');
+    const statusText = document.getElementById('status');
+    const btnAbsen = document.getElementById('btnAbsen');
+    let detectedName = "Tidak Dikenal";
+    let faceMatcher = null;
+
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxmrOBo2clT-5IFhTMoU0CspupCVenPutDRDQIVv4zbBNnlVq9hJ6I81Co_sCAqyIKDVg/exec';
+    const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
+
+    window.addEventListener('load', async () => {
+      try {
+        statusText.innerText = "Memuat model AI wajah...";
+        await Promise.all([
+          faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+
+        statusText.innerText = "Mengambil foto master dari Google Drive...";
+        const response = await fetch(`${GAS_WEB_APP_URL}?action=getMasterFaces`);
+        const text = await response.text();
+        if (!text.trim().startsWith('[') && !text.trim().startsWith('{')) {
+          throw new Error("Respons bukan JSON. Awal balasan: " + text.slice(0, 120));
+        }
+        const masterList = JSON.parse(text);
+
+        if (!masterList || masterList.length === 0) {
+          throw new Error("Folder Master_Wajah kosong atau tidak berisi file gambar.");
+        }
+
+        statusText.innerText = `Memproses ${masterList.length} foto master...`;
+        faceMatcher = await loadLabeledImages(masterList);
+        startVideo();
+      } catch (err) {
+        console.error(err);
+        statusText.innerText = "Error: " + (err.message || err);
+      }
+    });
+
+    async function loadLabeledImages(masterList) {
+      const labeledFaceDescriptors = [];
+
+      for (const item of masterList) {
+        const img = await faceapi.fetchImage(item.dataUrl);
+        const detections = await faceapi.detectSingleFace(img)
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+
+        if (!detections) {
+          console.warn(`Wajah tidak terdeteksi pada foto ${item.name}`);
+          continue;
+        }
+
+        labeledFaceDescriptors.push(
+          new faceapi.LabeledFaceDescriptors(item.name, [detections.descriptor])
+        );
+      }
+
+      if (labeledFaceDescriptors.length === 0) {
+        throw new Error("Tidak ada wajah jelas yang terdeteksi di foto master.");
+      }
+
+      return new faceapi.FaceMatcher(labeledFaceDescriptors, 0.6);
+    }
+
+    function startVideo() {
+      navigator.mediaDevices.getUserMedia({ video: {} })
+        .then(stream => {
+          video.srcObject = stream;
+          statusText.innerText = "Arahkan wajah ke kamera.";
+        })
+        .catch(err => statusText.innerText = "Gagal mengakses kamera: " + err);
+    }
+
+    video.addEventListener('play', () => {
+      const canvas = faceapi.createCanvasFromMedia(video);
+      document.querySelector('.video-container').append(canvas);
+      const displaySize = { width: video.width, height: video.height };
+      faceapi.matchDimensions(canvas, displaySize);
+
+      setInterval(async () => {
+        const detections = await faceapi.detectAllFaces(video).withFaceLandmarks().withFaceDescriptors();
+        const resizedDetections = faceapi.resizeResults(detections, displaySize);
+        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+
+        if (resizedDetections.length > 0 && faceMatcher) {
+          const result = faceMatcher.findBestMatch(resizedDetections[0].descriptor);
+          detectedName = result.label;
+
+          const box = resizedDetections[0].detection.box;
+          const drawBox = new faceapi.draw.DrawBox(box, { label: result.toString() });
+          drawBox.draw(canvas);
+
+          if (detectedName !== 'unknown') {
+            statusText.innerText = `Wajah Terdeteksi: ${detectedName}`;
+            btnAbsen.disabled = false;
+          } else {
+            statusText.innerText = "Wajah tidak terdaftar!";
+            btnAbsen.disabled = true;
+          }
+        }
+      }, 500);
+    });
+
+    function prosesAbsen() {
+      btnAbsen.disabled = true;
+      statusText.innerText = "Menyimpan data absensi...";
+
+      const captureCanvas = document.createElement('canvas');
+      captureCanvas.width = video.videoWidth;
+      captureCanvas.height = video.videoHeight;
+      captureCanvas.getContext('2d').drawImage(video, 0, 0);
+      const imageData = captureCanvas.toDataURL('image/jpeg', 0.8);
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => kirimKeBackend(imageData, `${pos.coords.latitude}, ${pos.coords.longitude}`),
+        () => kirimKeBackend(imageData, "Lokasi tidak diizinkan")
+      );
+    }
+
+    function kirimKeBackend(imageData, lokasi) {
+      const payload = {
+        nama: detectedName,
+        status: "Hadir",
+        image: imageData,
+        lokasi: lokasi
+      };
+
+      fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      })
+      .then(() => {
+        const pesan = `Data absensi ${detectedName} dikirim. Cek Google Sheets/Drive.`;
+        alert(pesan);
+        statusText.innerText = pesan;
+        btnAbsen.disabled = false;
+      })
+      .catch(err => {
+        alert("Terjadi kesalahan pengiriman: " + err);
+        btnAbsen.disabled = false;
+      });
+    }
+  </script>
+</body>
+</html>
